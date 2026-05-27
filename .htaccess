@@ -1,0 +1,505 @@
+##
+# .htaccess — web-eau.net
+# Optimisé pour serveurs LiteSpeed / Apache compatible
+# Version 05/2026
+##
+
+# ══════════════════════════════════════════════════════════════
+# 1. OPTIONS GÉNÉRALES
+# ══════════════════════════════════════════════════════════════
+
+## Interdire le listing des répertoires (double protection)
+<IfModule mod_autoindex.c>
+    IndexIgnore *
+</IfModule>
+
+Options +FollowSymlinks
+Options -Indexes
+
+
+# ══════════════════════════════════════════════════════════════
+# 2. PHP — LIMITES D'UPLOAD
+# ══════════════════════════════════════════════════════════════
+
+<IfModule mod_php.c>
+    php_value upload_max_filesize 256M
+    php_value post_max_size       256M
+    php_value upload_tmp_dir      /tmp
+</IfModule>
+
+
+# ══════════════════════════════════════════════════════════════
+# 3. COMPRESSION — BROTLI + DEFLATE (un seul bloc consolidé)
+# ══════════════════════════════════════════════════════════════
+
+## Brotli (prioritaire si disponible — LiteSpeed le supporte nativement)
+<IfModule mod_brotli.c>
+    <IfModule mod_filter.c>
+        AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/xml text/css
+        AddOutputFilterByType BROTLI_COMPRESS text/javascript application/javascript application/x-javascript
+        AddOutputFilterByType BROTLI_COMPRESS application/json application/xml application/xhtml+xml
+        AddOutputFilterByType BROTLI_COMPRESS application/rss+xml application/atom+xml
+        AddOutputFilterByType BROTLI_COMPRESS image/x-icon image/svg+xml
+        AddOutputFilterByType BROTLI_COMPRESS application/font-woff application/font-woff2
+        AddOutputFilterByType BROTLI_COMPRESS application/vnd.ms-fontobject
+        AddOutputFilterByType BROTLI_COMPRESS font/ttf font/otf font/woff font/woff2
+    </IfModule>
+</IfModule>
+
+## Deflate (fallback si Brotli non disponible)
+<IfModule mod_deflate.c>
+    <IfModule mod_filter.c>
+        AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css
+        AddOutputFilterByType DEFLATE text/javascript application/javascript application/x-javascript
+        AddOutputFilterByType DEFLATE application/json application/xml application/xhtml+xml
+        AddOutputFilterByType DEFLATE application/rss+xml application/atom+xml
+        AddOutputFilterByType DEFLATE image/x-icon image/svg+xml
+        AddOutputFilterByType DEFLATE application/font-woff application/font-woff2
+        AddOutputFilterByType DEFLATE application/vnd.ms-fontobject
+        AddOutputFilterByType DEFLATE font/ttf font/otf font/woff font/woff2
+    </IfModule>
+</IfModule>
+
+## Ne pas re-compresser les fichiers déjà compressés
+<IfModule mod_rewrite.c>
+    RewriteRule "\.(gz|br)$" "-" [E=no-gzip:1,E=no-brotli:1]
+</IfModule>
+<IfModule !mod_rewrite.c>
+    <IfModule mod_setenvif.c>
+        SetEnvIfNoCase Request_URI \.(gz|br)$ no-gzip no-brotli
+    </IfModule>
+</IfModule>
+
+
+# ══════════════════════════════════════════════════════════════
+# 4. CACHE NAVIGATEUR — EXPIRES + CACHE-CONTROL
+# ══════════════════════════════════════════════════════════════
+
+<IfModule mod_expires.c>
+    ExpiresActive on
+
+    # HTML et données — pas de cache
+    ExpiresByType text/html                "access plus 0 seconds"
+    ExpiresByType text/xml                 "access plus 0 seconds"
+    ExpiresByType application/xml          "access plus 0 seconds"
+    ExpiresByType application/json         "access plus 0 seconds"
+    ExpiresByType text/cache-manifest      "access plus 0 seconds"
+
+    # Flux RSS/Atom
+    ExpiresByType application/rss+xml      "access plus 1 hour"
+    ExpiresByType application/atom+xml     "access plus 1 hour"
+
+    # Favicon
+    ExpiresByType image/x-icon             "access plus 1 week"
+
+    # Images et médias — 1 an
+    ExpiresByType image/gif                "access plus 1 year"
+    ExpiresByType image/png                "access plus 1 year"
+    ExpiresByType image/jpg                "access plus 1 year"
+    ExpiresByType image/jpeg               "access plus 1 year"
+    ExpiresByType image/webp               "access plus 1 year"
+    ExpiresByType image/avif               "access plus 1 year"
+    ExpiresByType image/svg+xml            "access plus 1 year"
+    ExpiresByType audio/ogg                "access plus 1 year"
+    ExpiresByType video/ogg                "access plus 1 year"
+    ExpiresByType video/mp4                "access plus 1 year"
+    ExpiresByType video/webm               "access plus 1 year"
+    ExpiresByType video/mpeg               "access plus 1 year"
+
+    # Polices — 1 an
+    ExpiresByType font/ttf                 "access plus 1 year"
+    ExpiresByType font/otf                 "access plus 1 year"
+    ExpiresByType font/woff                "access plus 1 year"
+    ExpiresByType font/woff2               "access plus 1 year"
+    ExpiresByType application/font-woff    "access plus 1 year"
+    ExpiresByType application/font-woff2   "access plus 1 year"
+    ExpiresByType application/font-ttf     "access plus 1 year"
+    ExpiresByType application/vnd.ms-fontobject "access plus 1 year"
+    ExpiresByType text/x-component         "access plus 1 year"
+
+    # CSS et JavaScript — 1 an
+    ExpiresByType text/css                 "access plus 1 year"
+    ExpiresByType text/javascript          "access plus 1 year"
+    ExpiresByType application/javascript   "access plus 1 year"
+
+    # PDF
+    ExpiresByType application/pdf          "access plus 1 year"
+
+    <IfModule mod_headers.c>
+
+        ## Assets versionnés (JS, CSS, polices, images) :
+        ## "immutable" indique au navigateur de ne PAS revalider pendant max-age
+        ## Sûr car JCH Optimize génère des noms de fichiers avec hash
+        <FilesMatch "\.(js|css|ttf|woff2?|otf|svg|png|jpe?g|webp|avif|webm|mp4|ogg)(\.gz|\.br)?$">
+            Header set Cache-Control "public, max-age=31536000, immutable"
+            Header set Vary: Accept-Encoding
+        </FilesMatch>
+
+        ## Correction Content-Type pour les formats parfois mal reconnus
+        <FilesMatch "\.webp$">
+            Header set Content-Type "image/webp"
+        </FilesMatch>
+        <FilesMatch "\.woff2$">
+            Header set Content-Type "font/woff2"
+        </FilesMatch>
+        <FilesMatch "\.woff$">
+            Header set Content-Type "font/woff"
+        </FilesMatch>
+
+    </IfModule>
+</IfModule>
+
+
+# ══════════════════════════════════════════════════════════════
+# 5. EN-TÊTES DE SÉCURITÉ HTTP
+# ══════════════════════════════════════════════════════════════
+
+<IfModule mod_headers.c>
+
+    ## Empêche l'intégration du site dans une iframe (clickjacking)
+    Header always set X-Frame-Options "SAMEORIGIN"
+
+    ## Empêche le navigateur de deviner le type MIME (XSS via type sniffing)
+    Header always set X-Content-Type-Options "nosniff"
+
+    ## Contrôle les informations de référent transmises aux sites tiers
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+    ## Permissions API — désactiver ce qui n'est pas utilisé
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+
+    ## HSTS — À DÉCOMMENTER UNIQUEMENT APRÈS VALIDATION SSL EN PROD
+    ## Une fois activé, impossible de revenir en HTTP pendant max-age
+    # Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    ## CSP sur les fichiers SVG (empêche l'exécution de scripts embarqués)
+    <FilesMatch "\.svg$">
+        Header always set Content-Security-Policy "script-src 'none'"
+    </FilesMatch>
+
+</IfModule>
+
+
+# ══════════════════════════════════════════════════════════════
+# 6. RÉÉCRITURE D'URL ET REDIRECTIONS
+# ══════════════════════════════════════════════════════════════
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+	
+	## ── Bloquer les requêtes WordPress courantes ──────────────────	
+	RewriteCond %{REQUEST_URI} ^/(wp-admin|wp-content|wp-includes) [NC,OR]
+	RewriteCond %{REQUEST_URI} ^/wp-login\.php$ [NC,OR]
+	RewriteCond %{REQUEST_URI} ^/wp-config\.php$ [NC,OR]
+	RewriteCond %{REQUEST_URI} ^/xmlrpc\.php$ [NC,OR]
+	RewriteCond %{REQUEST_URI} ^/wp-json/ [NC,OR]
+	RewriteCond %{REQUEST_URI} ^/wp-.*\.php$ [NC]
+	RewriteRule .* - [G,L]
+
+    ## ── Canonical : www → non-www en HTTPS ──────────────────
+    RewriteCond %{HTTP_HOST} ^www\.web-eau\.net$ [NC]
+    RewriteRule ^(.*) https://web-eau.net/$1 [QSA,L,R=301]
+
+    ## ── Protection anti-exploits Joomla ──────────────────────
+    RewriteCond %{QUERY_STRING} base64_encode[^(]*\([^)]*\) [OR]
+    RewriteCond %{QUERY_STRING} (<|%3C)([^s]*s)+cript.*(>|%3E) [NC,OR]
+    RewriteCond %{QUERY_STRING} GLOBALS(=|\[|\%[0-9A-Z]{0,2}) [OR]
+    RewriteCond %{QUERY_STRING} _REQUEST(=|\[|\%[0-9A-Z]{0,2})
+    RewriteRule .* index.php [F]
+
+    ## ── Joomla SEF ───────────────────────────────────────────
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    RewriteCond %{REQUEST_URI} !^/index\.php
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule .* index.php [L]
+
+</IfModule>
+
+## Fallback sans mod_rewrite
+<IfModule !mod_rewrite.c>
+    <IfModule mod_alias.c>
+        RedirectMatch 302 ^/$ /index.php/
+    </IfModule>
+</IfModule>
+
+
+# ══════════════════════════════════════════════════════════════
+# 7. SÉCURITÉ — BLOCAGE DES BOTS MALVEILLANTS
+# ══════════════════════════════════════════════════════════════
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    ## Bloc IP indésirables (Brute Force)
+    <RequireAll>
+        Require all granted
+        Require not ip 185.128.25.75
+        Require not ip 79.80.68.72
+        Require not ip 105.112.106.147
+        Require not ip 82.126.168.207
+    </RequireAll>
+
+    ## Blocage bots par User-Agent (liste consolidée — un seul bloc)
+    RewriteCond %{HTTP_USER_AGENT} ^-?$ [OR]
+    RewriteCond %{HTTP_USER_AGENT} ^FlashGet [OR]
+    RewriteCond %{HTTP_USER_AGENT} ^GetRight [OR]
+    RewriteCond %{HTTP_USER_AGENT} ^.*HTTrack.*$ [OR]
+    RewriteCond %{HTTP_USER_AGENT} ^.*MemoWeb.*$ [OR]
+    RewriteCond %{HTTP_USER_AGENT} ^.*FileHound.*$ [OR]
+    RewriteCond %{HTTP_USER_AGENT} Advanced\ Email\ Extractor [OR]
+    RewriteCond %{HTTP_USER_AGENT} almaden [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} @nonymouse [OR]
+    RewriteCond %{HTTP_USER_AGENT} ADSARobot [OR]
+    RewriteCond %{HTTP_USER_AGENT} ah-ha [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} aktuelles [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} amzn_assoc [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Anarchie [OR]
+    RewriteCond %{HTTP_USER_AGENT} Art-Online [OR]
+    RewriteCond %{HTTP_USER_AGENT} ASPSeek [OR]
+    RewriteCond %{HTTP_USER_AGENT} ASSORT [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} ATHENS [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Atomz [OR]
+    RewriteCond %{HTTP_USER_AGENT} attach [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} attache [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} autoemailspider [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} BackWeb [OR]
+    RewriteCond %{HTTP_USER_AGENT} Bandit [OR]
+    RewriteCond %{HTTP_USER_AGENT} BatchFTP [OR]
+    RewriteCond %{HTTP_USER_AGENT} bdfetch [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} big.brother [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} BlackWidow [OR]
+    RewriteCond %{HTTP_USER_AGENT} bmclient [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Boston\ Project [OR]
+    RewriteCond %{HTTP_USER_AGENT} BravoBrian\ SpiderEngine\ MarcoPolo [OR]
+    RewriteCond %{HTTP_USER_AGENT} Buddy [OR]
+    RewriteCond %{HTTP_USER_AGENT} Bullseye [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} bumblebee [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} capture [OR]
+    RewriteCond %{HTTP_USER_AGENT} CherryPicker [OR]
+    RewriteCond %{HTTP_USER_AGENT} ChinaClaw [OR]
+    RewriteCond %{HTTP_USER_AGENT} CICC [OR]
+    RewriteCond %{HTTP_USER_AGENT} clipping [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Crescent [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Crescent\ Internet\ ToolPak [OR]
+    RewriteCond %{HTTP_USER_AGENT} Custo [OR]
+    RewriteCond %{HTTP_USER_AGENT} cyberalert [OR]
+    RewriteCond %{HTTP_USER_AGENT} Deweb [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Diagem [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Digger [OR]
+    RewriteCond %{HTTP_USER_AGENT} Digimarc [OR]
+    RewriteCond %{HTTP_USER_AGENT} DIIbot [OR]
+    RewriteCond %{HTTP_USER_AGENT} DirectUpdate [OR]
+    RewriteCond %{HTTP_USER_AGENT} disco [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} DISCoFinder [OR]
+    RewriteCond %{HTTP_USER_AGENT} Download\ Accelerator [OR]
+    RewriteCond %{HTTP_USER_AGENT} Download\ Demon [OR]
+    RewriteCond %{HTTP_USER_AGENT} Download\ Wonder [OR]
+    RewriteCond %{HTTP_USER_AGENT} Downloader [OR]
+    RewriteCond %{HTTP_USER_AGENT} Drip [OR]
+    RewriteCond %{HTTP_USER_AGENT} DSurf15a [OR]
+    RewriteCond %{HTTP_USER_AGENT} DTS.Agent [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} EasyDL [OR]
+    RewriteCond %{HTTP_USER_AGENT} eCatch [OR]
+    RewriteCond %{HTTP_USER_AGENT} ecollector [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} echo\ extense [OR]
+    RewriteCond %{HTTP_USER_AGENT} efp@gmx\.net [OR]
+    RewriteCond %{HTTP_USER_AGENT} EirGrabber [OR]
+    RewriteCond %{HTTP_USER_AGENT} Email\ Extractor [OR]
+    RewriteCond %{HTTP_USER_AGENT} EmailCollector [OR]
+    RewriteCond %{HTTP_USER_AGENT} EmailSiphon [OR]
+    RewriteCond %{HTTP_USER_AGENT} EmailWolf [OR]
+    RewriteCond %{HTTP_USER_AGENT} Express\ WebPictures [OR]
+    RewriteCond %{HTTP_USER_AGENT} ExtractorPro [OR]
+    RewriteCond %{HTTP_USER_AGENT} EyeNetIE [OR]
+    RewriteCond %{HTTP_USER_AGENT} fastlwspider [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} FavOrg [OR]
+    RewriteCond %{HTTP_USER_AGENT} Favorites\ Sweeper [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Fetch [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Fetch\ API\ Request [OR]
+    RewriteCond %{HTTP_USER_AGENT} FEZhead [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} FileHound [OR]
+    RewriteCond %{HTTP_USER_AGENT} FlashGet [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} FlashGet\ WebWasher [OR]
+    RewriteCond %{HTTP_USER_AGENT} FlickBot [OR]
+    RewriteCond %{HTTP_USER_AGENT} fluffy [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} frontpage [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} GalaxyBot [OR]
+    RewriteCond %{HTTP_USER_AGENT} Generic [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Getleft [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} GetRight [OR]
+    RewriteCond %{HTTP_USER_AGENT} GetSmart [OR]
+    RewriteCond %{HTTP_USER_AGENT} GetWeb! [OR]
+    RewriteCond %{HTTP_USER_AGENT} GetWebPage [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} gigabaz [OR]
+    RewriteCond %{HTTP_USER_AGENT} Girafabot [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} go-ahead-got-it [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Go!Zilla [OR]
+    RewriteCond %{HTTP_USER_AGENT} GornKer [OR]
+    RewriteCond %{HTTP_USER_AGENT} Grabber [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} GrabNet [OR]
+    RewriteCond %{HTTP_USER_AGENT} Grafula [OR]
+    RewriteCond %{HTTP_USER_AGENT} Green\ Research [OR]
+    RewriteCond %{HTTP_USER_AGENT} Harvest [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} hhjhj@yahoo [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} hloader [OR]
+    RewriteCond %{HTTP_USER_AGENT} HMView [OR]
+    RewriteCond %{HTTP_USER_AGENT} HomePageSearch [OR]
+    RewriteCond %{HTTP_USER_AGENT} HTTP\ agent [OR]
+    RewriteCond %{HTTP_USER_AGENT} HTTPConnect [OR]
+    RewriteCond %{HTTP_USER_AGENT} httpdown [OR]
+    RewriteCond %{HTTP_USER_AGENT} HTTrack [OR]
+    RewriteCond %{HTTP_USER_AGENT} Indy\ Library [OR]
+    RewriteCond %{HTTP_USER_AGENT} IPiumBot\ laurion(dot)com [OR]
+    RewriteCond %{HTTP_USER_AGENT} Kapere [OR]
+    RewriteCond %{HTTP_USER_AGENT} libwww-perl [OR]
+    RewriteCond %{HTTP_USER_AGENT} Microsoft\ URL\ Control [OR]
+    RewriteCond %{HTTP_USER_AGENT} minibot\(NaverRobot\) [OR]
+    RewriteCond %{HTTP_USER_AGENT} NICErsPRO [OR]
+    RewriteCond %{HTTP_USER_AGENT} NPBot [OR]
+    RewriteCond %{HTTP_USER_AGENT} Offline\ Explorer [OR]
+    RewriteCond %{HTTP_USER_AGENT} Offline\ Navigator [OR]
+    RewriteCond %{HTTP_USER_AGENT} Program\ Shareware [OR]
+    RewriteCond %{HTTP_USER_AGENT} Pump [OR]
+    RewriteCond %{HTTP_USER_AGENT} PushSite [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} QRVA [OR]
+    RewriteCond %{HTTP_USER_AGENT} QuepasaCreep [OR]
+    RewriteCond %{HTTP_USER_AGENT} RealDownload [OR]
+    RewriteCond %{HTTP_USER_AGENT} Reaper [OR]
+    RewriteCond %{HTTP_USER_AGENT} Recorder [OR]
+    RewriteCond %{HTTP_USER_AGENT} ReGet [OR]
+    RewriteCond %{HTTP_USER_AGENT} replacer [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} RepoMonkey [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Robozilla [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Rover [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} RPT-HTTPClient [OR]
+    RewriteCond %{HTTP_USER_AGENT} Rsync [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} SearchExpress [OR]
+    RewriteCond %{HTTP_USER_AGENT} searchhippo [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} searchterms\.it [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Second\ Street\ Research [OR]
+    RewriteCond %{HTTP_USER_AGENT} Seeker [OR]
+    RewriteCond %{HTTP_USER_AGENT} Shai [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} sitecheck [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} SiteMapper [OR]
+    RewriteCond %{HTTP_USER_AGENT} SiteSnagger [OR]
+    RewriteCond %{HTTP_USER_AGENT} SlySearch [OR]
+    RewriteCond %{HTTP_USER_AGENT} SmartDownload [OR]
+    RewriteCond %{HTTP_USER_AGENT} snagger [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} SpaceBison [OR]
+    RewriteCond %{HTTP_USER_AGENT} Spegla [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} SpiderBot [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} SqWorm [OR]
+    RewriteCond %{HTTP_USER_AGENT} Star\ Downloader [OR]
+    RewriteCond %{HTTP_USER_AGENT} Stripper [OR]
+    RewriteCond %{HTTP_USER_AGENT} Sucker [OR]
+    RewriteCond %{HTTP_USER_AGENT} SuperBot [OR]
+    RewriteCond %{HTTP_USER_AGENT} SuperHTTP [OR]
+    RewriteCond %{HTTP_USER_AGENT} Surfbot [OR]
+    RewriteCond %{HTTP_USER_AGENT} SurfWalker [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} SurveyBot [OR]
+    RewriteCond %{HTTP_USER_AGENT} Szukacz [OR]
+    RewriteCond %{HTTP_USER_AGENT} tAkeOut [OR]
+    RewriteCond %{HTTP_USER_AGENT} tarspider [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Teleport\ Pro [OR]
+    RewriteCond %{HTTP_USER_AGENT} Telesoft [OR]
+    RewriteCond %{HTTP_USER_AGENT} Templeton [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} TrueRobot [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} TuringOS [OR]
+    RewriteCond %{HTTP_USER_AGENT} TurnitinBot [OR]
+    RewriteCond %{HTTP_USER_AGENT} TV33_Mercator [OR]
+    RewriteCond %{HTTP_USER_AGENT} UIowaCrawler [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} URL_Spider_Pro [OR]
+    RewriteCond %{HTTP_USER_AGENT} UtilMind [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Vacuum [OR]
+    RewriteCond %{HTTP_USER_AGENT} vagabondo [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} vayala [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} visibilitygap [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} vobsub [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} VoidEYE [OR]
+    RewriteCond %{HTTP_USER_AGENT} vspider [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} w3mir [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} web\.by\.mail [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Web\ Data\ Extractor [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Web\ Downloader [OR]
+    RewriteCond %{HTTP_USER_AGENT} Web\ Image\ Collector [OR]
+    RewriteCond %{HTTP_USER_AGENT} Web\ Sucker [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebAuto [OR]
+    RewriteCond %{HTTP_USER_AGENT} webbandit [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WebCapture [OR]
+    RewriteCond %{HTTP_USER_AGENT} webcollage [OR]
+    RewriteCond %{HTTP_USER_AGENT} webcollector [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WebCopier [OR]
+    RewriteCond %{HTTP_USER_AGENT} webcraft@bea [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WebDAV [OR]
+    RewriteCond %{HTTP_USER_AGENT} webdevil [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} webdownloader [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Webdup [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebEmailExtractor [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebFetch [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebGo\ IS [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebHook [OR]
+    RewriteCond %{HTTP_USER_AGENT} Webinator [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebLeacher [OR]
+    RewriteCond %{HTTP_USER_AGENT} WEBMASTERS [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WebMiner [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WebMirror [OR]
+    RewriteCond %{HTTP_USER_AGENT} webmole [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WebReaper [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebSauger [OR]
+    RewriteCond %{HTTP_USER_AGENT} WEBsaver [OR]
+    RewriteCond %{HTTP_USER_AGENT} Website\ eXtractor [OR]
+    RewriteCond %{HTTP_USER_AGENT} Website\ Quester [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebSnake [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Webster [OR]
+    RewriteCond %{HTTP_USER_AGENT} WebStripper [OR]
+    RewriteCond %{HTTP_USER_AGENT} websucker [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} webvac [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} webwalk [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WebWhacker [OR]
+    RewriteCond %{HTTP_USER_AGENT} webweasel [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WebZIP [OR]
+    RewriteCond %{HTTP_USER_AGENT} Wget [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} whizbang [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WhosTalking [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Widow [OR]
+    RewriteCond %{HTTP_USER_AGENT} WISEbot [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} WUMPUS [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Wweb [OR]
+    RewriteCond %{HTTP_USER_AGENT} WWWOFFLE [OR]
+    RewriteCond %{HTTP_USER_AGENT} Wysigot [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Xaldon\ WebSpider [OR]
+    RewriteCond %{HTTP_USER_AGENT} x-Tractor [OR]
+    RewriteCond %{HTTP_USER_AGENT} XGET [NC,OR]
+    RewriteCond %{HTTP_USER_AGENT} Zeus.*Webster [OR]
+    RewriteCond %{HTTP_USER_AGENT} Zeus
+    RewriteRule ^.*$ https://www.google.com [R,L]
+
+</IfModule>
+
+
+# ══════════════════════════════════════════════════════════════
+# 8. REDIRECTIONS 410 GONE (pages définitivement supprimées)
+# ══════════════════════════════════════════════════════════════
+
+Redirect 410 /url/de/la/page
+
+
+# ══════════════════════════════════════════════════════════════
+# 9. REDIRECTIONS 301 PERMANENTES
+# ══════════════════════════════════════════════════════════════
+
+## Pages internes restructurées
+RedirectPermanent /url/de/la/page
+
+## Archives de blog
+RedirectPermanent /url/de/la/page
+
+## Documentation 
+RedirectPermanent /url/de/la/page
+
+## Tutoriels
+RedirectPermanent /url/de/la/page
+
+## Tags
+RedirectPermanent /url/de/la/page
